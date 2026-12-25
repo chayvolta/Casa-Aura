@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+/* Animación de pulso urgente para mesas POR_COBRAR y tickets críticos */
+@keyframes aura-pulse-red {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(197, 48, 48, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(197, 48, 48, 0);
+  }
+}
+
+.animate-aura-pulse {
+  animation: aura-pulse-red 1.6s ease-in-out infinite;
+}
+
+@keyframes aura-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: aura-fade-up 0.22s ease-out both;
+}
+
+/* Scrollbar limpio y delgado para terminales táctiles */
+.aura-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.aura-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.aura-scroll::-webkit-scrollbar-thumb {
+  background: rgba(31, 25, 21, 0.16);
+  border-radius: 9999px;
+}
+
+.aura-scroll-dark::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
