@@ -9,10 +9,12 @@ import {
   Sparkles,
   RotateCcw,
   Printer,
+  Users,
 } from 'lucide-react';
 import { useApp, formatMoney } from '../context/AppContext';
-import { BUTTON_COLOR_PRESETS, getColorStyle } from '../data/seedData';
+import { BUTTON_COLOR_PRESETS, getColorStyle, INITIAL_USERS } from '../data/seedData';
 import PrinterSettingsPanel from './PrinterSettingsPanel';
+import StaffManager from './StaffManager';
 
 export default function MenuManager() {
   const {
@@ -161,6 +163,18 @@ export default function MenuManager() {
             >
               <Printer className="w-3.5 h-3.5" />
               Impresoras
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('EQUIPO')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                subTab === 'EQUIPO'
+                  ? 'bg-[#1F1915] text-white shadow-sm'
+                  : 'text-[#66594C]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Equipo / PINs ({(state.usuarios || INITIAL_USERS).length})
             </button>
           </div>
 
@@ -610,8 +624,10 @@ export default function MenuManager() {
             ))}
           </div>
         </div>
-      ) : (
+      ) : subTab === 'IMPRESORAS' ? (
         <PrinterSettingsPanel />
+      ) : (
+        <StaffManager />
       )}
     </div>
   );

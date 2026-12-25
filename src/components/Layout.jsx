@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import Avatar from './Avatar';
 
 const ALL_TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -82,11 +83,12 @@ export default function Layout({ children }) {
               Casa Aura
             </div>
             <div
-              className={`text-[10px] font-bold uppercase tracking-wider ${
+              className={`text-[10px] font-bold uppercase tracking-wider truncate max-w-[140px] ${
                 isDarkKds ? 'text-[#E5AA74]' : 'text-[#8C7B6A]'
               }`}
+              title={`${role?.usuario || role?.nombre} · ${role?.nombre}`}
             >
-              {role?.nombre}
+              {role?.usuario || role?.nombre}
             </div>
           </div>
         </div>
@@ -185,12 +187,20 @@ export default function Layout({ children }) {
           <button
             type="button"
             onClick={logout}
-            className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.96] border ${
+            title={`Cerrar sesión de ${role?.usuario || role?.nombre}`}
+            className={`h-10 pl-1.5 pr-3 rounded-xl text-xs font-bold flex items-center gap-2 transition-all active:scale-[0.96] border ${
               isDarkKds
                 ? 'border-white/15 bg-white/5 hover:bg-white/15 text-[#F6F1EA]'
                 : 'border-[#E0D6C7] bg-[#FAF7F2] hover:bg-[#EFE6DA] text-[#4A3F35]'
             }`}
           >
+            <Avatar
+              nombre={role?.usuario || role?.nombre}
+              foto={role?.foto}
+              rol={role?.id}
+              size="sm"
+              className="!w-7 !h-7 !text-[10px]"
+            />
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Salir</span>
           </button>

@@ -78,6 +78,27 @@ export const PIN_TO_ROLE = Object.values(ROLES).reduce((acc, role) => {
   return acc;
 }, {});
 
+/**
+ * Perfiles individuales del equipo de Casa Aura Café.
+ * Permite asignar nombre real, rol, turno (mañana/tarde/ambos) y PIN único de 4 dígitos.
+ * Editable por el rol MASTER desde "Menú y Precios -> Equipo / PINs".
+ */
+export const INITIAL_USERS = [
+  // Meseros turno Mañana (2)
+  { id: 'u-m1', nombre: 'Sofía (Mesera)', rol: 'MESERO', turno: 'mañana', pin: '1111', activo: true },
+  { id: 'u-m2', nombre: 'Mateo (Mesero)', rol: 'MESERO', turno: 'mañana', pin: '1112', activo: true },
+  // Meseros turno Tarde (3)
+  { id: 'u-t1', nombre: 'Valeria (Mesera)', rol: 'MESERO', turno: 'tarde', pin: '1113', activo: true },
+  { id: 'u-t2', nombre: 'Diego (Mesero)', rol: 'MESERO', turno: 'tarde', pin: '1114', activo: true },
+  { id: 'u-t3', nombre: 'Camila (Mesera)', rol: 'MESERO', turno: 'tarde', pin: '1115', activo: true },
+  // Otros roles
+  { id: 'u-ger', nombre: 'Gerencia General', rol: 'GERENCIA', turno: 'ambos', pin: '2222', activo: true },
+  { id: 'u-mas', nombre: 'Administrador Master', rol: 'MASTER', turno: 'ambos', pin: '3333', activo: true },
+  { id: 'u-coc', nombre: 'Monitor Cocina', rol: 'COCINA', turno: 'ambos', pin: '4444', activo: true },
+  { id: 'u-bar', nombre: 'Monitor Barra', rol: 'BARRA', turno: 'ambos', pin: '5555', activo: true },
+  { id: 'u-caj', nombre: 'Cajero en Turno', rol: 'CAJA', turno: 'ambos', pin: '6666', activo: true },
+];
+
 export const BUTTON_COLOR_PRESETS = [
   { id: 'amber', label: 'Ámbar', bg: '#FDF3E7', border: '#E8C391', accent: '#B86B3B' },
   { id: 'sage', label: 'Salvia', bg: '#EDF6F1', border: '#A7D3BA', accent: '#2E7D5B' },
@@ -547,6 +568,7 @@ export function buildInitialState() {
   return {
     menu: INITIAL_MENU,
     modificadores: INITIAL_MODIFIERS,
+    usuarios: INITIAL_USERS,
     mesas: INITIAL_TABLES,
     kdsTickets: INITIAL_KDS_TICKETS,
     inventario: INITIAL_INVENTORY,

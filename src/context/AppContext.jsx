@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { buildInitialState, PIN_TO_ROLE } from '../data/seedData';
+import { buildInitialState, PIN_TO_ROLE, ROLES, INITIAL_USERS } from '../data/seedData';
 import {
   loadFromLocalStorage,
   saveToLocalStorage,
@@ -41,6 +41,7 @@ export function AppProvider({ children }) {
       return {
         ...defaults,
         ...saved,
+        usuarios: Array.isArray(saved.usuarios) && saved.usuarios.length > 0 ? saved.usuarios : INITIAL_USERS,
         metrics: { ...defaults.metrics, ...(saved.metrics || {}) },
       };
     }
@@ -143,6 +144,10 @@ export function AppProvider({ children }) {
           setState((prev) => ({
             ...prev,
             ...res.data,
+            usuarios:
+              Array.isArray(res.data.usuarios) && res.data.usuarios.length > 0
+                ? res.data.usuarios
+                : prev.usuarios || INITIAL_USERS,
           }));
           saveToLocalStorage(res.data);
           setLastSyncedAt(res.updatedAt || new Date().toISOString());
@@ -206,16 +211,43 @@ export function AppProvider({ children }) {
     };
   }, []);
 
-  // Autenticación estricta con PIN de 4 dígitos
+  // Autenticación estricta con PIN individual de 4 dígitos (perfiles personalizados)
   const loginWithPin = useCallback((pin) => {
-    const matched = PIN_TO_ROLE[pin];
-    if (!matched) {
-      return { ok: false, error: 'PIN inválido. Intenta nuevamente.' };
+    const usuarios = stateRef.current?.usuarios || INITIAL_USERS;
+    const matchedUser = usuarios.find((u) => u.pin === pin && u.activo !== false);
+
+    if (matchedUser && ROLES[matchedUser.rol]) {
+      const baseRole = ROLES[matchedUser.rol];
+      const sessionRole = {
+        ...baseRole,
+        usuarioId: matchedUser.id,
+        usuario: matchedUser.nombre,
+        turno: matchedUser.turno || 'ambos',
+        pin: matchedUser.pin,
+        foto: matchedUser.foto || '',
+      };
+      setRole(sessionRole);
+      setActiveTab(baseRole.defaultTab);
+      setSelectedMesaId(null);
+      return { ok: true, role: sessionRole };
     }
-    setRole(matched);
-    setActiveTab(matched.defaultTab);
-    setSelectedMesaId(null);
-    return { ok: true, role: matched };
+
+    // Si existe un usuario con ese PIN pero está pausado/inactivo
+    const pausedUser = usuarios.find((u) => u.pin === pin && u.activo === false);
+    if (pausedUser) {
+      return { ok: false, error: `Usuario "${pausedUser.nombre}" está desactivado.` };
+    }
+
+    // Fallback de compatibilidad si no hubiera usuarios cargados
+    const fallback = !usuarios.length ? PIN_TO_ROLE[pin] : null;
+    if (fallback) {
+      setRole(fallback);
+      setActiveTab(fallback.defaultTab);
+      setSelectedMesaId(null);
+      return { ok: true, role: fallback };
+    }
+
+    return { ok: false, error: 'PIN inválido. Verifica tu código de 4 dígitos.' };
   }, []);
 
   const logout = useCallback(() => {
@@ -298,7 +330,7 @@ export function AppProvider({ children }) {
           return {
             ...m,
             estado: nextEstado,
-            mesero: m.mesero || role?.nombre || 'Mesero',
+            mesero: m.mesero || role?.usuario || role?.nombre || 'Mesero',
             abiertaEn: m.abiertaEn || new Date().toISOString(),
             items: [...m.items, newItem],
           };
@@ -399,7 +431,7 @@ export function AppProvider({ children }) {
           area: 'COCINA',
           mesaId: mesa.id,
           mesaNombre: mesa.nombre,
-          mesero: mesa.mesero || role?.nombre || 'Mesero',
+          mesero: mesa.mesero || role?.usuario || role?.nombre || 'Mesero',
           estado: 'PENDIENTE',
           timestamp: nowIso,
           items: cocinaItems.map((it) => ({
@@ -419,7 +451,7 @@ export function AppProvider({ children }) {
           area: 'BARRA',
           mesaId: mesa.id,
           mesaNombre: mesa.nombre,
-          mesero: mesa.mesero || role?.nombre || 'Mesero',
+          mesero: mesa.mesero || role?.usuario || role?.nombre || 'Mesero',
           estado: 'PENDIENTE',
           timestamp: nowIso,
           items: barraItems.map((it) => ({
@@ -579,7 +611,7 @@ export function AppProvider({ children }) {
         concepto: concepto.trim(),
         categoria: categoria || (tipo === 'SALIDA' ? 'Insumo / Gasto' : 'Fondo / Cambio'),
         monto: val,
-        usuario: role?.nombre || 'Caja',
+        usuario: role?.usuario || role?.nombre || 'Caja',
         timestamp: new Date().toISOString(),
       };
       updateState((prev) => ({
@@ -609,7 +641,7 @@ export function AppProvider({ children }) {
       const corte = {
         id: `CORTE-${Date.now().toString().slice(-5)}`,
         tipo: 'CORTE',
-        responsable: role?.nombre || 'Caja',
+        responsable: role?.usuario || role?.nombre || 'Caja',
         fondoInicial,
         ventasEfectivo,
         ventasTarjeta,
@@ -817,6 +849,97 @@ export function AppProvider({ children }) {
     [updateState, notify]
   );
 
+  // ================= ACCIONES DE EQUIPO / USUARIOS Y PINS (MASTER) =================
+  const addUsuario = useCallback(
+    ({ nombre, rol, turno, pin, foto = '' }) => {
+      const cleanName = String(nombre || '').trim();
+      const cleanPin = String(pin || '').replace(/\D/g, '').slice(0, 4);
+      if (!cleanName) return { ok: false, error: 'Escribe el nombre del colaborador.' };
+      if (cleanPin.length !== 4) return { ok: false, error: 'El PIN debe tener exactamente 4 dígitos.' };
+
+      const exists = (stateRef.current.usuarios || []).some((u) => u.pin === cleanPin);
+      if (exists) return { ok: false, error: `El PIN ${cleanPin} ya está asignado a otra persona.` };
+
+      const nuevo = {
+        id: `u_${Date.now()}`,
+        nombre: cleanName,
+        rol: ROLES[rol] ? rol : 'MESERO',
+        turno: turno || 'mañana',
+        pin: cleanPin,
+        foto: foto || '',
+        activo: true,
+      };
+      updateState((prev) => ({
+        ...prev,
+        usuarios: [...(prev.usuarios || INITIAL_USERS), nuevo],
+      }));
+      notify(`Perfil "${nuevo.nombre}" creado con PIN ${nuevo.pin}.`);
+      return { ok: true, usuario: nuevo };
+    },
+    [updateState, notify]
+  );
+
+  const updateUsuario = useCallback(
+    (id, patch) => {
+      const list = stateRef.current.usuarios || INITIAL_USERS;
+      if (patch.pin !== undefined) {
+        const cleanPin = String(patch.pin).replace(/\D/g, '').slice(0, 4);
+        if (cleanPin.length !== 4) {
+          notify('El PIN debe tener exactamente 4 dígitos.', 'error');
+          return { ok: false, error: 'El PIN debe tener 4 dígitos.' };
+        }
+        const conflict = list.find((u) => u.id !== id && u.pin === cleanPin);
+        if (conflict) {
+          notify(`El PIN ${cleanPin} ya pertenece a ${conflict.nombre}.`, 'error');
+          return { ok: false, error: `PIN duplicado con ${conflict.nombre}.` };
+        }
+        patch = { ...patch, pin: cleanPin };
+      }
+
+      // Evitar desactivar el último MASTER activo
+      if (patch.activo === false) {
+        const target = list.find((u) => u.id === id);
+        if (target?.rol === 'MASTER') {
+          const activeMasters = list.filter((u) => u.rol === 'MASTER' && u.activo !== false);
+          if (activeMasters.length <= 1) {
+            notify('No puedes desactivar el único Administrador Master activo.', 'error');
+            return { ok: false };
+          }
+        }
+      }
+
+      updateState((prev) => ({
+        ...prev,
+        usuarios: (prev.usuarios || INITIAL_USERS).map((u) =>
+          u.id === id ? { ...u, ...patch } : u
+        ),
+      }));
+      return { ok: true };
+    },
+    [updateState, notify]
+  );
+
+  const deleteUsuario = useCallback(
+    (id) => {
+      const list = stateRef.current.usuarios || INITIAL_USERS;
+      const target = list.find((u) => u.id === id);
+      if (target?.rol === 'MASTER') {
+        const activeMasters = list.filter((u) => u.rol === 'MASTER' && u.activo !== false);
+        if (activeMasters.length <= 1) {
+          notify('No puedes eliminar el único Administrador Master activo.', 'error');
+          return { ok: false };
+        }
+      }
+      updateState((prev) => ({
+        ...prev,
+        usuarios: (prev.usuarios || INITIAL_USERS).filter((u) => u.id !== id),
+      }));
+      notify('Perfil eliminado.', 'info');
+      return { ok: true };
+    },
+    [updateState, notify]
+  );
+
   const resetDemoData = useCallback(() => {
     const fresh = buildInitialState();
     updateState(fresh);
@@ -864,6 +987,9 @@ export function AppProvider({ children }) {
     updateModificador,
     addModificador,
     deleteModificador,
+    addUsuario,
+    updateUsuario,
+    deleteUsuario,
     resetDemoData,
   };
 

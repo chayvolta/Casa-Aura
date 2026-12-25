@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Coffee, Delete, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ROLES } from '../data/seedData';
-
-const ROLE_CARDS = Object.values(ROLES);
+import { ROLES, INITIAL_USERS } from '../data/seedData';
+import Avatar from './Avatar';
 
 export default function PinPadLogin() {
-  const { loginWithPin, syncMode } = useApp();
+  const { loginWithPin, syncMode, state } = useApp();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [shake, setShake] = useState(false);
+
+  const usuariosActivos = (state.usuarios || INITIAL_USERS).filter((u) => u.activo !== false);
 
   const attemptLogin = useCallback(
     (code) => {
@@ -108,32 +109,50 @@ export default function PinPadLogin() {
           </div>
         </div>
 
-        {/* Guía rápida de PINs para pruebas / capacitación */}
-        <div className="relative z-10 mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5">
-          {ROLE_CARDS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => {
-                setError('');
-                setPin(r.pin);
-                setTimeout(() => attemptLogin(r.pin), 140);
-              }}
-              className="group text-left rounded-xl bg-white/[0.06] hover:bg-white/[0.11] active:scale-[0.98] border border-white/10 px-3.5 py-2.5 transition-all"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#FAF7F2] truncate">
-                  {r.nombre}
-                </span>
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-[#C47B46]/25 text-[#F0BE8E] tabular-nums">
-                  {r.pin}
-                </span>
-              </div>
-              <p className="text-[11px] text-[#D8CFC3]/65 mt-0.5 truncate">
-                {r.descripcion}
-              </p>
-            </button>
-          ))}
+        {/* Guía rápida de perfiles y PINs individuales */}
+        <div className="relative z-10 mt-8 space-y-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2 max-h-[260px] overflow-y-auto aura-scroll aura-scroll-dark pr-1">
+            {usuariosActivos.map((u) => {
+              const roleMeta = ROLES[u.rol] || ROLES.MESERO;
+              const turnoLabel =
+                u.turno === 'mañana' ? 'AM' : u.turno === 'tarde' ? 'PM' : 'All';
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setPin(u.pin);
+                    setTimeout(() => attemptLogin(u.pin), 140);
+                  }}
+                  className="group text-left rounded-xl bg-white/[0.06] hover:bg-white/[0.11] active:scale-[0.98] border border-white/10 px-3 py-2 transition-all"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Avatar
+                      nombre={u.nombre}
+                      foto={u.foto}
+                      rol={u.rol}
+                      size="sm"
+                      className="ring-1 ring-white/20"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-semibold text-[#FAF7F2] truncate">
+                          {u.nombre}
+                        </span>
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#C47B46]/25 text-[#F0BE8E] tabular-nums shrink-0">
+                          {u.pin}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-[#D8CFC3]/65 mt-0.5 truncate">
+                        {roleMeta.nombre} · Turno {turnoLabel}
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="relative z-10 mt-6 flex items-center justify-between text-[11px] text-[#D8CFC3]/55">
@@ -143,8 +162,12 @@ export default function PinPadLogin() {
                 syncMode === 'sheets' ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            {syncMode === 'sheets'
+            {syncMode === 'redis'
+              ? 'En Línea · Redis'
+              : syncMode === 'sheets'
               ? 'Conectado a Google Sheets'
+              : syncMode === 'memory'
+              ? 'En Línea (Temp)'
               : 'Modo Local + Sync entre pestañas'}
           </span>
           <span>v1.0 Touch Ready</span>
