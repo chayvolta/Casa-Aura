@@ -57,6 +57,9 @@ export function AppProvider({ children }) {
   const syncChannelRef = useRef(null);
   const pushTimeoutRef = useRef(null);
   const remoteEnabledRef = useRef(false);
+  const lastServerUpdatedAtRef = useRef(null);
+  const pendingPushRef = useRef(false);
+  const backendModeRef = useRef('localStorage'); // 'redis' | 'sheets' | 'memory' | 'localStorage'
   const toastTimerRef = useRef(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -67,25 +70,31 @@ export function AppProvider({ children }) {
     toastTimerRef.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Persistencia + broadcast a otras pestañas + sync opcional a Google Sheets
+  // Persistencia + broadcast a otras pestañas + push inmediato a /api/sheets (Redis/Sheets/Memory)
   const persistState = useCallback((nextState) => {
+    const nowIso = new Date().toISOString();
     const saved = saveToLocalStorage(nextState);
     if (syncChannelRef.current) {
       syncChannelRef.current.broadcast(saved);
     }
 
     if (remoteEnabledRef.current) {
+      pendingPushRef.current = true;
+      lastServerUpdatedAtRef.current = nowIso;
       setSyncMode('syncing');
       if (pushTimeoutRef.current) clearTimeout(pushTimeoutRef.current);
       pushTimeoutRef.current = setTimeout(async () => {
-        const res = await pushRemoteState(nextState);
-        if (res?.ok && res?.mode === 'sheets') {
-          setSyncMode('sheets');
-          setLastSyncedAt(res.updatedAt || new Date().toISOString());
+        const res = await pushRemoteState(nextState, nowIso);
+        if (res?.ok && res?.mode && res.mode !== 'localStorage') {
+          backendModeRef.current = res.mode;
+          lastServerUpdatedAtRef.current = res.updatedAt || nowIso;
+          setSyncMode(res.mode);
+          setLastSyncedAt(res.updatedAt || nowIso);
         } else {
-          setSyncMode('localStorage');
+          setSyncMode(backendModeRef.current || 'localStorage');
         }
-      }, 650);
+        pendingPushRef.current = false;
+      }, 180);
     }
   }, []);
 
@@ -100,9 +109,10 @@ export function AppProvider({ children }) {
     [persistState]
   );
 
-  // Carga inicial desde /api/sheets (si está configurado) y suscripción a BroadcastChannel
+  // Carga inicial desde /api/sheets + polling en vivo multi-dispositivo (celular <-> laptop)
   useEffect(() => {
     let mounted = true;
+    let pollTimer = null;
 
     syncChannelRef.current = createSyncChannel((remotePayload) => {
       if (!mounted || !remotePayload) return;
@@ -113,25 +123,83 @@ export function AppProvider({ children }) {
       setLastSyncedAt(remotePayload?._meta?.updatedAt || new Date().toISOString());
     });
 
-    (async () => {
-      const res = await fetchRemoteState();
-      if (!mounted) return;
-      if (res?.configured && res?.mode === 'sheets') {
+    const applyRemoteIfNewer = (res) => {
+      if (!mounted || !res) return;
+      if (res.configured && res.mode && res.mode !== 'localStorage') {
         remoteEnabledRef.current = true;
-        setSyncMode('sheets');
+        backendModeRef.current = res.mode;
+
+        if (pendingPushRef.current) return;
+
+        setSyncMode(res.mode);
+
+        if (res.unchanged) return;
+
         if (res.data && Array.isArray(res.data.menu)) {
-          setState((prev) => ({ ...prev, ...res.data }));
+          if (res.updatedAt && res.updatedAt === lastServerUpdatedAtRef.current) {
+            return;
+          }
+          lastServerUpdatedAtRef.current = res.updatedAt || null;
+          setState((prev) => ({
+            ...prev,
+            ...res.data,
+          }));
           saveToLocalStorage(res.data);
           setLastSyncedAt(res.updatedAt || new Date().toISOString());
+        } else if (!res.data && !pendingPushRef.current) {
+          // Primer dispositivo en conectarse cuando el servidor está vacío: sembramos estado inicial
+          const seedTs = new Date().toISOString();
+          lastServerUpdatedAtRef.current = seedTs;
+          pushRemoteState(stateRef.current, seedTs);
         }
       } else {
         remoteEnabledRef.current = false;
+        backendModeRef.current = 'localStorage';
         setSyncMode('localStorage');
       }
+    };
+
+    const pollOnce = async () => {
+      if (!mounted) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (pendingPushRef.current) return;
+      const res = await fetchRemoteState(lastServerUpdatedAtRef.current);
+      applyRemoteIfNewer(res);
+    };
+
+    const scheduleNextPoll = () => {
+      if (!mounted) return;
+      const interval =
+        backendModeRef.current === 'sheets'
+          ? 3500
+          : remoteEnabledRef.current
+          ? 2000
+          : 6000;
+      pollTimer = setTimeout(async () => {
+        await pollOnce();
+        scheduleNextPoll();
+      }, interval);
+    };
+
+    // Primer sync inmediato + arranque del loop
+    (async () => {
+      await pollOnce();
+      scheduleNextPoll();
     })();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        pollOnce();
+      }
+    };
+    window.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
 
     return () => {
       mounted = false;
+      if (pollTimer) clearTimeout(pollTimer);
+      window.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
       if (syncChannelRef.current) syncChannelRef.current.destroy();
       if (pushTimeoutRef.current) clearTimeout(pushTimeoutRef.current);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);

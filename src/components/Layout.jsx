@@ -138,33 +138,47 @@ export default function Layout({ children }) {
         <div className="flex items-center gap-2 shrink-0">
           <div
             title={
-              syncMode === 'sheets'
-                ? 'Sincronizado con Google Sheets'
-                : 'Modo fallback localStorage + BroadcastChannel'
+              syncMode === 'redis'
+                ? 'Sincronizado en tiempo real con Redis / Vercel KV'
+                : syncMode === 'sheets'
+                ? 'Sincronizado en línea con Google Sheets'
+                : syncMode === 'memory'
+                ? 'En línea (memoria temporal en Vercel). Conecta Upstash Redis o Google Sheets para persistencia permanente.'
+                : syncMode === 'syncing'
+                ? 'Enviando cambios en línea...'
+                : 'Modo fallback localStorage (solo este navegador)'
             }
-            className={`hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold ${
-              syncMode === 'sheets'
+            className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold ${
+              syncMode === 'redis' || syncMode === 'sheets'
                 ? isDarkKds
                   ? 'bg-emerald-500/15 text-emerald-300'
                   : 'bg-emerald-50 text-emerald-700'
+                : syncMode === 'memory'
+                ? isDarkKds
+                  ? 'bg-sky-500/15 text-sky-300'
+                  : 'bg-sky-50 text-sky-700'
                 : isDarkKds
                 ? 'bg-amber-500/15 text-amber-300'
                 : 'bg-amber-50 text-amber-800'
             }`}
           >
             {syncMode === 'syncing' ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            ) : syncMode === 'sheets' ? (
-              <Wifi className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : syncMode === 'redis' || syncMode === 'sheets' || syncMode === 'memory' ? (
+              <Wifi className="w-3.5 h-3.5 shrink-0" />
             ) : (
-              <HardDrive className="w-3.5 h-3.5" />
+              <HardDrive className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>
+            <span className="hidden sm:inline">
               {syncMode === 'syncing'
-                ? 'Sincronizando'
+                ? 'Enviando...'
+                : syncMode === 'redis'
+                ? 'En Línea (Redis)'
                 : syncMode === 'sheets'
                 ? 'Google Sheets'
-                : 'Sync Local'}
+                : syncMode === 'memory'
+                ? 'En Línea (Temp)'
+                : 'Solo Local'}
             </span>
           </div>
 

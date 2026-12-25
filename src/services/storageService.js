@@ -92,10 +92,12 @@ export function createSyncChannel(onRemoteState) {
   };
 }
 
-export async function fetchRemoteState() {
+export async function fetchRemoteState(since = null) {
   try {
-    const res = await fetch('/api/sheets', {
+    const query = since ? `?since=${encodeURIComponent(since)}` : '';
+    const res = await fetch(`/api/sheets${query}`, {
       method: 'GET',
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) {
@@ -112,12 +114,13 @@ export async function fetchRemoteState() {
   }
 }
 
-export async function pushRemoteState(state) {
+export async function pushRemoteState(state, updatedAt = new Date().toISOString()) {
   try {
     const res = await fetch('/api/sheets', {
       method: 'POST',
+      cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: state }),
+      body: JSON.stringify({ data: state, updatedAt }),
     });
     if (!res.ok) {
       return { ok: false, mode: 'localStorage' };
